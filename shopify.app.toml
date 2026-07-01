@@ -2,7 +2,7 @@
 
 client_id = "03a589854a52a37e1e2cf41a2767989e"
 name = "ai-reward-ladder"
-application_url = "https://example.com"
+application_url = "https://tickets.tm1.website"
 embedded = true
 
 [access_scopes]
@@ -45,8 +45,10 @@ api_version = "2026-07"
   topics = [ "app/scopes_update" ]
 
 [auth]
-redirect_urls = [ "https://example.com/api/auth" ]
+redirect_urls = [
+  "https://tickets.tm1.website/auth/callback",
+  "https://tickets.tm1.website/auth/shopify/callback",
+]
 
 [build]
-include_config_on_deploy = true
-automatically_update_urls_on_dev = true
+automatically_update_urls_on_dev = false

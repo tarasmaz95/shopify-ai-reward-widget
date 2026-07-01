@@ -1,0 +1,40 @@
+---
+description: Keep DEPLOY.md in sync when changing production deploy, infra, or Shopify URLs
+globs: docker-compose.yml,Dockerfile,deploy/**,shopify.app.toml,prisma/schema.prisma,.env.example,docs/DEPLOY.md
+alwaysApply: false
+---
+
+# Production deploy documentation
+
+This project deploys to **VPS** at `https://tickets.tm1.website` via Docker Compose + nginx + PostgreSQL.
+
+## Canonical doc
+
+**`docs/DEPLOY.md`** is the single source of truth for production deploy steps.
+
+## When to update DEPLOY.md
+
+Update `docs/DEPLOY.md` in the **same change** whenever you modify:
+
+- `docker-compose.yml`, `Dockerfile`, or `deploy/nginx/*`
+- `shopify.app.toml` (`application_url`, `redirect_urls`, scopes)
+- `prisma/schema.prisma` datasource or migration strategy
+- `.env.example` variable names or required values
+- Ports, domains, paths, or Partner Dashboard settings
+
+## What to update
+
+1. **Affected step** (sections 1–10) — rewrite commands/values to match reality
+2. **Quick reference** — ports, URLs, file paths
+3. **Changelog table** at bottom — date + one-line summary
+4. **Post-deploy checklist** — add/remove items if verification steps change
+
+## Do not
+
+- Commit `.env` or real secrets
+- Document `/api/auth` redirect URLs — this app uses `authPathPrefix: "/auth"` (`/auth/callback`, `/auth/shopify/callback`)
+- Change `extensions/reward-upsell-widget/blocks/upsell-widget.liquid` for deploy-only work
+
+## Domain choice
+
+Use **`tickets.tm1.website`** (not `app.tickets.tm1.website`) unless DNS/SSL for a new subdomain is explicitly added and documented.
