@@ -1,0 +1,259 @@
+{% assign target_dollars = block.settings.target_amount | default: 75 %}
+{% assign target_cents = target_dollars | times: 100 %}
+
+<style>
+  .arl-reward-ladder {
+    width: 100%;
+    max-width: var(--page-width, 120rem);
+    margin: 2rem auto;
+    padding: 0 1.5rem;
+    box-sizing: border-box;
+  }
+
+  .arl-reward-ladder__card {
+    max-width: 36rem;
+    margin: 0 auto;
+    padding: 1.5rem;
+    border-radius: 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.55);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+  }
+
+  .arl-reward-ladder__header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .arl-reward-ladder__title {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #111827;
+  }
+
+  .arl-reward-ladder__message {
+    margin: 0 0 1rem;
+    text-align: center;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: #1f2937;
+    line-height: 1.5;
+  }
+
+  .arl-reward-ladder__track {
+    width: 100%;
+    height: 0.75rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.5);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  .arl-reward-ladder__bar {
+    height: 100%;
+    width: 0%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #8b5cf6, #a855f7, #d946ef);
+    transition: width 0.7s ease;
+  }
+</style>
+
+<div
+  id="arl-widget-{{ block.id }}"
+  class="arl-reward-ladder"
+  data-target-cents="{{ target_cents }}"
+>
+  <div class="arl-reward-ladder__card">
+    <div class="arl-reward-ladder__header">
+      <span class="arl-reward-ladder__icon" aria-hidden="true">🎁</span>
+      <h3 class="arl-reward-ladder__title">AI Reward Ladder</h3>
+    </div>
+
+    <p id="arl-message-{{ block.id }}" class="arl-reward-ladder__message">
+      Завантаження...
+    </p>
+
+    <div class="arl-reward-ladder__track">
+      <div
+        id="arl-progress-{{ block.id }}"
+        class="arl-reward-ladder__bar"
+        style="width: 0%"
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      ></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const blockId = '{{ block.id }}';
+    const widget = document.getElementById('arl-widget-' + blockId);
+    if (!widget) return;
+
+    const messageEl = document.getElementById('arl-message-' + blockId);
+    const progressEl = document.getElementById('arl-progress-' + blockId);
+    const targetCents = parseInt(widget.dataset.targetCents, 10) || 7500;
+
+    function placeWidget() {
+      const anchors = [
+        document.querySelector('[id*="cart-footer"]'),
+        document.querySelector('.cart__footer'),
+        document.querySelector('cart-items'),
+        document.querySelector('[id*="cart-items"]'),
+        document.querySelector('main .page-width'),
+      ];
+
+      for (let i = 0; i < anchors.length; i++) {
+        const anchor = anchors[i];
+        if (!anchor) continue;
+
+        if (anchor.matches('cart-items, [id*="cart-items"]')) {
+          anchor.insertAdjacentElement('afterend', widget);
+        } else {
+          anchor.parentNode.insertBefore(widget, anchor);
+        }
+        return;
+      }
+    }
+
+    placeWidget();
+
+    function formatMoney(cents, currency) {
+      try {
+        return new Intl.NumberFormat(document.documentElement.lang || 'uk', {
+          style: 'currency',
+          currency: currency || 'USD',
+        }).format(cents / 100);
+      } catch (e) {
+        return (cents / 100).toFixed(2);
+      }
+    }
+
+    function updateWidget(totalPrice, currency) {
+      const progress = Math.min(100, Math.round((totalPrice / targetCents) * 100));
+
+      progressEl.style.width = progress + '%';
+      progressEl.setAttribute('aria-valuenow', String(progress));
+
+      if (totalPrice >= targetCents) {
+        messageEl.textContent = 'Вітаємо! Ваш подарунок розблоковано!';
+        progressEl.style.width = '100%';
+        progressEl.setAttribute('aria-valuenow', '100');
+      } else {
+        const remainingCents = targetCents - totalPrice;
+        messageEl.textContent =
+          'Додайте товарів ще на ' +
+          formatMoney(remainingCents, currency) +
+          ', щоб отримати подарунок!';
+      }
+    }
+
+    function refreshCart() {
+      return fetch('/cart.js', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error('Cart request failed');
+          return response.json();
+        })
+        .then(function (cart) {
+          updateWidget(cart.total_price || 0, cart.currency);
+          return cart;
+        })
+        .catch(function () {
+          messageEl.textContent = 'Не вдалося завантажити дані кошика.';
+          progressEl.style.width = '0%';
+        });
+    }
+
+    function handleCartPayload(cart) {
+      if (cart && typeof cart.total_price === 'number') {
+        updateWidget(cart.total_price, cart.currency);
+        return;
+      }
+      refreshCart();
+    }
+
+    function watchCartUpdates() {
+      var cartEvents = [
+        'cart:updated',
+        'cart:change',
+        'cart:refresh',
+        'theme:cart:change',
+        'theme:cart:update',
+      ];
+
+      cartEvents.forEach(function (eventName) {
+        document.addEventListener(eventName, function (event) {
+          if (event.detail && event.detail.cart) {
+            handleCartPayload(event.detail.cart);
+          } else {
+            refreshCart();
+          }
+        });
+      });
+
+      var originalFetch = window.fetch;
+      if (originalFetch && !window.__arlFetchPatched) {
+        window.__arlFetchPatched = true;
+        window.fetch = function () {
+          var args = arguments;
+          var url = typeof args[0] === 'string' ? args[0] : args[0] && args[0].url;
+
+          return originalFetch.apply(this, args).then(function (response) {
+            if (url && /\/cart\/(add|change|update|clear)(\.js)?/.test(url)) {
+              response
+                .clone()
+                .json()
+                .then(handleCartPayload)
+                .catch(refreshCart);
+            }
+            return response;
+          });
+        };
+      }
+
+      var cartRoot = document.querySelector('cart-items');
+      if (cartRoot) {
+        var refreshTimer;
+        var observer = new MutationObserver(function () {
+          clearTimeout(refreshTimer);
+          refreshTimer = setTimeout(refreshCart, 250);
+        });
+        observer.observe(cartRoot, { childList: true, subtree: true });
+      }
+    }
+
+    refreshCart();
+    watchCartUpdates();
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "AI Reward Ladder",
+  "target": "body",
+  "enabled_on": {
+    "templates": ["cart"]
+  },
+  "settings": [
+    {
+      "type": "number",
+      "id": "target_amount",
+      "label": "Цільова сума кошика",
+      "default": 75
+    }
+  ]
+}
+{% endschema %}
